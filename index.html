@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Rack Visual de Switches</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: sans-serif;
+      background: linear-gradient(180deg,#0b1220 0%, #15232f 100%);
+      color: var(--text, #f0f0f0);
+      padding: 24px;
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+
+    .app-wrap { width: 100%; max-width: 1400px; }
+
+    h1 {
+      color: var(--accent);
+      font-size: 1.9rem;
+      margin: 0 0 14px;
+      text-align: center;
+      text-shadow: 0 6px 18px rgba(0,0,0,0.5);
+      letter-spacing: 0.6px;
+    }
+
+    #controls {
+      margin-bottom: 18px;
+      display:flex;
+      gap:10px;
+      align-items:center;
+      flex-wrap:wrap;
+      justify-content: center;
+    }
+    #controls input[type="file"] {
+      background: rgba(255,255,255,0.03);
+      color: inherit;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.04);
+      cursor: pointer;
+    }
+    #controls button {
+      background: linear-gradient(180deg,var(--accent,#00bfff), color-mix(in srgb,var(--accent,#00bfff) 80%, black 20%));
+      color: #fff;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 10px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+      cursor: pointer;
+      transition: transform .08s ease, filter .08s ease;
+    }
+    #controls button:hover { transform: translateY(-2px); filter: brightness(.98); }
+    #modeToggle { background: transparent; border: 1px solid rgba(255,255,255,0.06); color: var(--text); padding: 8px 12px; border-radius: 10px; }
+    #modeToggle[aria-pressed="true"] { background: var(--accent); color: white; border-color: transparent; }
+
+    /* Alinear .rack dentro del nuevo wrapper y quitar problema visual de tamaños */
+    .rack {
+      /* mantener variables existentes */
+      padding: 12px;
+      width: 100%;
+      max-width: 100%;
+      box-sizing: border-box;
+      margin: 0 auto;
+    }
+
+    .switch {
+      /* asegurar que ocupe exactamente el ancho interno del rack */
+      width: 100%;
+      max-width: 100%;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 12px;
+    }
+
+    /* asegurar que cada puerto use bien el ancho de su columna */
+    .port { max-width: none; }
+
+    /* NEW: variables para temas */
+    :root{
+      --bg: #1e1e1e;
+      --text: #f0f0f0;
+      --accent: #00bfff;
+      --rack-bg: linear-gradient(180deg,#252525 0%, #1b1b1b 100%);
+      --panel-bg: linear-gradient(180deg,#111 0%, #0b0b0b 100%);
+      --port-bg: linear-gradient(180deg,#222,#111);
+      --port-empty-bg: linear-gradient(180deg,#1a1a1a,#141414);
+      --led-active: #2ecc71;
+      --led-inactive: #e74c3c;
+      --control-bg: #0e0e0e;
+      --muted: #9aa6b2;
+    }
+    body { 
+      font-family: sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+    }
+
+    /* Light mode (applied via .light-mode on body) */
+    body.light-mode{
+      --bg: #f6f7fb;
+      --text: #1b1b1b;
+      --accent: #0066cc;
+      --rack-bg: linear-gradient(180deg,#f0f4fb 0%, #e6eefc 100%);
+      --panel-bg: linear-gradient(180deg,#ffffff 0%, #f7f9fc 100%);
+      --port-bg: linear-gradient(180deg,#ffffff,#f2f6fb);
+      --port-empty-bg: linear-gradient(180deg,#f4f6f8,#eef2f8);
+      --led-active: #1aa34a;
+      --led-inactive: #d43b2b;
+      --control-bg: #ffffff;
+      --muted: #586571;
+    }
+
+    h1 {
+      color: #00bfff;
+    }
+
+    #controls {
+      margin-bottom: 20px;
+      display:flex;
+      gap:8px;
+      align-items:center;
+      flex-wrap:wrap;
+    }
+
+    /* Reemplazo y mejoras visuales para parecer un switch Cisco (usa variables) */
+    .rack {
+      background: var(--rack-bg);
+      border: 2px solid rgba(11,74,111,0.6);
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.8);
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      width: 100%;
+      max-width: 100%;
+    }
+
+    .switch {
+      background: var(--panel-bg);
+      border: 1px solid rgba(0,0,0,0.2);
+      border-radius: 6px;
+      padding: 12px;
+      width: 100%;
+      max-width: 100%;
+      box-shadow: inset 0 -6px 18px rgba(0,0,0,0.06);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      position: relative;
+      color: var(--text);
+      font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    .switch .panel-name {
+      width: 100%;
+      text-align: center;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 10px;
+      letter-spacing: 1px;
+      border-bottom: 1px solid rgba(0,0,0,0.03);
+      padding-bottom: 8px;
+    }
+
+    .switch .port-controls {
+      width: 100%;
+      display:flex;
+      justify-content:flex-end;
+      gap:8px;
+      margin-bottom:8px;
+    }
+    .switch input[type="number"]{
+      width:72px;
+      padding:4px 6px;
+      border-radius:4px;
+      border:1px solid #ccc;
+      background: var(--control-bg);
+      color: var(--text);
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 8px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      transition: transform .08s ease, filter .08s ease;
+    }
+    .switch input[type="number"]:hover {
+      filter: brightness(.95);
+      transform: translateY(-2px);
+    }
+    .switch input[type="number"]:focus {
+      outline: 3px solid color-mix(in srgb, var(--accent) 30%, transparent);
+      outline-offset: 2px;
+    }
+
+    /* Grid responsive: columnas se autoajustan y se envuelven para evitar scroll horizontal */
+    .port-grid {
+      display: grid;
+      gap: 8px;
+      align-items: start;
+      width: 100%;
+      padding: 6px;
+      box-sizing: border-box;
+      overflow: visible; /* evitar scroll */
+    }
+
+    .port-column {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: center;
+      box-sizing: border-box;
+      width: 100%;
+    }
+
+    .port {
+      width: 100%;
+      height: 44px;
+      max-width: 88px;
+      background: var(--port-bg);
+      border: 1px solid rgba(0,0,0,0.12);
+      border-radius: 6px;
+      font-size: 0.86rem;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      cursor: pointer;
+      box-shadow: inset 0 -3px 6px rgba(0,0,0,0.06);
+      transition: transform .08s ease, box-shadow .12s ease;
+    }
+    .port:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0,0,0,0.08); }
+
+    .port.empty {
+      background: var(--port-empty-bg);
+      color: rgba(0,0,0,0.35);
+      cursor: default;
+      opacity: 0.85;
+    }
+
+    .port .num {
+      font-weight: 700;
+      font-size: 0.84rem;
+      letter-spacing: 0.5px;
+    }
+
+    /* LED indicator uses variables */
+    .led {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: rgba(0,0,0,0.25);
+      box-shadow: 0 0 4px rgba(0,0,0,0.15);
+    }
+    .led.active {
+      background: var(--led-active);
+      box-shadow: 0 0 8px color-mix(in srgb, var(--led-active) 60%, transparent);
+    }
+    .led.inactive {
+      background: var(--led-inactive);
+      box-shadow: 0 0 8px color-mix(in srgb, var(--led-inactive) 60%, transparent);
+    }
+
+    .port-label {
+      margin-top: 4px;
+      font-size: 0.62rem;
+      color: var(--muted);
+      text-align:center;
+      max-width: 80px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Nueva: etiquetas específicas para arriba/abajo */
+    .port-label-top {
+      font-size: 0.62rem;
+      color: var(--muted);
+      text-align: center;
+      margin-bottom: 6px;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .port-label-bottom {
+      font-size: 0.62rem;
+      color: var(--muted);
+      text-align: center;
+      margin-top: 6px;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* scrollbar minimal */
+    .port-grid::-webkit-scrollbar { height: 8px; }
+    .port-grid::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.06); border-radius: 6px; }
+
+    #modal.hidden {
+      display: none;
+    }
+
+    #modal {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      background: rgba(0,0,0,0.7);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 999;
+    }
+
+    .modal-content {
+      background: #2c2c2c;
+      padding: 20px;
+      border-radius: 8px;
+      width: 300px;
+      color: #fff;
+      position: relative;
+    }
+
+    #closeModal {
+      position: absolute;
+      top: 10px;
+      right: 15px;
+      font-size: 1.5rem;
+      cursor: pointer;
+    }
+
+    .modal-buttons {
+      margin-top: 15px;
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+    }
+
+    .modal-buttons button {
+      padding: 6px 12px;
+      background: #00bfff;
+      border: none;
+      border-radius: 4px;
+      color: #fff;
+      cursor: pointer;
+    }
+
+    label {
+      display: block;
+      margin: 8px 0;
+    }
+
+    /* Ajustes responsivos: en pantallas pequeñas reducir altura de puerto y texto */
+    @media (max-width: 720px) {
+      .port { height: 40px; }
+      .port .num { font-size: 0.78rem; }
+      .port-label { font-size: 0.56rem; max-width: 64px; }
+      .switch input[type="number"] { width: 56px; padding: 3px 6px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-wrap">
+    <h1>Visual de Switches</h1>
+    <div id="controls">
+      <input type="file" id="fileInput" accept=".xlsx" />
+      <!-- NEW: modo claro/oscuro -->
+      <button id="modeToggle" aria-pressed="false">Modo Claro</button>
+    </div>
+    <div class="rack" id="switchContainer"></div>
+  </div>
+
+  <!-- Modal -->
+  <div id="modal" class="hidden">
+    <div class="modal-content">
+      <span id="closeModal">&times;</span>
+      <h2>Detalles del Nodo</h2>
+      <label>Etiqueta: <input type="text" id="editLabel" /></label>
+      <label>IP: <input type="text" id="editIP" /></label>
+      <p id="modalSwitch"></p>
+      <p id="modalPort"></p>
+      <p id="modalStatus"></p>
+      <div class="modal-buttons">
+        <button id="saveChanges">Guardar</button>
+        <button id="exportNode">Exportar</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.0/package/dist/xlsx.full.min.js"></script>
+  <!-- optional export libs retained only if needed elsewhere -->
+  <script>
+    let currentNode = null;
+    let allData = [];
+    let switches = {};
+    let switchConfig = {};
+
+    document.getElementById('fileInput').addEventListener('change', handleFile);
+    // listeners for exportImage/exportPDF removed because buttons not present (prevents JS errors)
+
+    // NEW: modo claro/oscuro toggle
+    const modeToggle = document.getElementById('modeToggle');
+    modeToggle.addEventListener('click', () => {
+      const body = document.body;
+      const isLight = body.classList.toggle('light-mode');
+      modeToggle.textContent = isLight ? 'Modo Oscuro' : 'Modo Claro';
+      modeToggle.setAttribute('aria-pressed', isLight ? 'true' : 'false');
+    });
+
+    function handleFile(e) {
+      const file = e.target.files[0];
+      const reader = new FileReader();
+
+      reader.onload = function (event) {
+        const data = new Uint8Array(event.target.result);
+        const workbook = XLSX.read(data, { type: 'array' });
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+        const json = XLSX.utils.sheet_to_json(sheet);
+        allData = json;
+        switches = groupBySwitch(json);
+        renderSwitches();
+      };
+
+      reader.readAsArrayBuffer(file);
+    }
+
+    function groupBySwitch(data) {
+      const map = {};
+      data.forEach(row => {
+        const sw = row['Switch'];
+        const port = parseInt(row['Puerto']);
+        const label = row['Etiqueta'];
+        const ip = row['IP'];
+        const active = row['Activo'] === 'Sí';
+
+        if (!map[sw]) map[sw] = {};
+        map[sw][port] = { label, ip, active, sw, port };
+      });
+      return map;
+    }
+
+    // Reemplazo: renderSwitches mantiene numeración intercalada, pero grid ahora es responsive (sin scroll)
+    function renderSwitches() {
+      const container = document.getElementById('switchContainer');
+      container.innerHTML = '';
+
+      Object.entries(switches).forEach(([sw, portData]) => {
+        if (!switchConfig[sw]) switchConfig[sw] = 48; // default
+
+        const div = document.createElement('div');
+        div.className = 'switch';
+        div.innerHTML = `<div class="panel-name">Switch ${sw}</div>`;
+
+        const controls = document.createElement('div');
+        controls.className = 'port-controls';
+        const selector = document.createElement('input');
+        selector.type = 'number';
+        selector.min = 2;
+        selector.max = 96;
+        selector.step = 2;
+        selector.value = switchConfig[sw];
+        selector.title = 'Total de puertos (usar número par: 24, 48, etc.)';
+        selector.onchange = () => {
+          let v = parseInt(selector.value) || 48;
+          if (v % 2 !== 0) v += 1; // garantizar par
+          switchConfig[sw] = v;
+          selector.value = v;
+          renderSwitches();
+        };
+        controls.appendChild(selector);
+        div.appendChild(controls);
+
+        const totalPorts = switchConfig[sw];
+        const cols = Math.ceil(totalPorts / 2);
+
+        const grid = document.createElement('div');
+        grid.className = 'port-grid';
+        grid.style.gridTemplateColumns = `repeat(${cols}, minmax(48px, 1fr))`;
+
+        for (let c = 0; c < cols; c++) {
+          const col = document.createElement('div');
+          col.className = 'port-column';
+
+          const topNum = 2 * c + 1;    // puerto superior (fila de arriba)
+          const bottomNum = 2 * c + 2; // puerto inferior (fila de abajo)
+
+          // Top port: si hay info, añadimos etiqueta ARRIBA antes del puerto
+          const topInfo = portData[topNum];
+          if (topInfo) {
+            const topLabel = document.createElement('div');
+            topLabel.className = 'port-label-top';
+            topLabel.textContent = topInfo.label || '';
+            col.appendChild(topLabel);
+          } else {
+            // mantener espacio consistente cuando no hay etiqueta (evita salto)
+            const spacer = document.createElement('div');
+            spacer.style.height = '0.9rem';
+            col.appendChild(spacer);
+          }
+
+          const topEl = document.createElement('div');
+          topEl.className = topInfo ? `port ${topInfo.active ? 'active' : 'inactive'}` : 'port empty';
+          topEl.innerHTML = `<div class="num">${topNum}</div>`;
+          const topLed = document.createElement('div');
+          topLed.className = 'led ' + (topInfo ? (topInfo.active ? 'active' : 'inactive') : '');
+          topEl.appendChild(topLed);
+          if (topInfo) {
+            topEl.title = `${topInfo.label || ''}${topInfo.ip ? ' — ' + topInfo.ip : ''}`;
+            topEl.addEventListener('click', () => showModal(topInfo));
+          }
+          col.appendChild(topEl);
+
+          // Bottom port
+          const bottomInfo = portData[bottomNum];
+          const botEl = document.createElement('div');
+          botEl.className = bottomInfo ? `port ${bottomInfo.active ? 'active' : 'inactive'}` : 'port empty';
+          botEl.innerHTML = `<div class="num">${bottomNum}</div>`;
+          const botLed = document.createElement('div');
+          botLed.className = 'led ' + (bottomInfo ? (bottomInfo.active ? 'active' : 'inactive') : '');
+          botEl.appendChild(botLed);
+          if (bottomInfo) {
+            botEl.title = `${bottomInfo.label || ''}${bottomInfo.ip ? ' — ' + bottomInfo.ip : ''}`;
+            botEl.addEventListener('click', () => showModal(bottomInfo));
+          }
+          col.appendChild(botEl);
+
+          // Si hay info en puerto inferior, añadimos etiqueta ABAJO después del puerto
+          if (bottomInfo) {
+            const bottomLabel = document.createElement('div');
+            bottomLabel.className = 'port-label-bottom';
+            bottomLabel.textContent = bottomInfo.label || '';
+            col.appendChild(bottomLabel);
+          } else {
+            // mantener espacio consistente si no hay etiqueta inferior
+            const spacer2 = document.createElement('div');
+            spacer2.style.height = '0.9rem';
+            col.appendChild(spacer2);
+          }
+
+          grid.appendChild(col);
+        }
+
+        div.appendChild(grid);
+        container.appendChild(div);
+      });
+    }
+
+    function showModal(info) {
+      currentNode = info;
+      document.getElementById('editLabel').value = info.label;
+      document.getElementById('editIP').value = info.ip;
+      document.getElementById('modalSwitch').textContent = `Switch: ${info.sw}`;
+      document.getElementById('modalPort').textContent = `Puerto: ${info.port}`;
+      document.getElementById('modalStatus').textContent = `Estado: ${info.active ? 'Activo' : 'Inactivo'}`;
+      document.getElementById('modal').classList.remove('hidden');
+    }
+
+    document.getElementById('closeModal').addEventListener('click', () => {
+      document.getElementById('modal').classList.add('hidden');
+    });
+
+    document.getElementById('saveChanges').addEventListener('click', () => {
+      if (currentNode) {
+        currentNode.label = document.getElementById('editLabel').value;
+        currentNode.ip = document.getElementById('editIP').value;
+        renderSwitches();
+        document.getElementById('modal').classList.add('hidden');
+      }
+    });
+
+    document.getElementById('exportNode').addEventListener('click', () => {
+      if (currentNode) {
+        const exportData = {
+          etiqueta: currentNode.label,
+          ip: currentNode.ip,
+          switch: currentNode.sw,
+          puerto: currentNode.port,
+          activo: currentNode.active ? 'Sí' : 'No'
+        };
+        navigator.clipboard.writeText(JSON.stringify(exportData, null, 2));
+        alert('Datos copiados al portapapeles');
+      }
+    });
+
+    
+  </script>
+</body>
+</html>
